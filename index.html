@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mano Robótica - Dashboard EMG</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root { --primario: #003366; --acento: #e67e22; --fondo: #f1f5f9; }
+        body { font-family: 'Segoe UI', sans-serif; background-color: var(--fondo); min-height: 100vh; padding: 20px; display: flex; justify-content: center; align-items: center; }
+        .dashboard-container { display: grid; grid-template-columns: 1fr 1fr; gap: 25px; width: 100%; max-width: 1100px; }
+        .card { background: white; border-radius: 24px; padding: 2rem; box-shadow: 0 10px 25px rgba(0,0,0,0.05); border-top: 8px solid var(--primario); }
+        .db-status { display: inline-flex; align-items: center; gap: 8px; padding: 5px 15px; border-radius: 20px; font-size: 0.75rem; text-transform: uppercase; }
+        .online { background: #dcfce7; color: #15803d; }
+        .offline { background: #fee2e2; color: #b91c1c; }
+        .valor-num { font-size: 4.5rem; font-weight: 900; color: var(--primario); line-height: 1; }
+        .mano-icon { font-size: 100px; transition: 0.3s; margin: 20px 0; }
+        .status-banner { width: 100%; padding: 12px; border-radius: 12px; color: white; font-weight: 800; text-align: center; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+
+    <div class="dashboard-container">
+        <div class="card flex flex-col">
+            <div class="flex justify-center gap-4 mb-4 text-slate-500 font-bold text-sm">
+                <span id="fecha">--/--/----</span> | <span id="hora">00:00:00</span>
+            </div>
+
+            <div id="db-indicator" class="db-status offline mb-4">
+                <span class="relative flex h-2 w-2">
+                    <span id="ping" class="absolute inline-flex h-full w-full rounded-full opacity-75 bg-red-500"></span>
+                    <span id="dot" class="relative inline-flex rounded-full h-2 w-2 bg-red-600"></span>
+                </span>
+                <span id="db-text">Base de Datos: Desconectada</span>
+            </div>
+
+            <div class="text-[#003366] font-extrabold text-lg">TECNOLÓGICO UNIVERSITARIO VIDA NUEVA</div>
+            <h1 class="text-4xl font-black text-[#e67e22] my-2 uppercase">Mano Robótica</h1>
+
+            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 mt-4">
+                <p class="text-[10px] uppercase text-slate-400 mb-2 font-bold tracking-widest">Desarrollado por:</p>
+                <ul class="grid grid-cols-2 gap-2 text-xs font-bold text-slate-600">
+                    <li>• ALCACIEGA ALEX</li><li>• BARAHONA DAVID</li>
+                    <li>• CHUQUI ADONIS</li><li>• GUANOTASIG JOEL</li>
+                    <li>• NAVARRETE ALEXIS</li><li>• TOAQUIZA TOAQUIZA</li>
+                </ul>
+            </div>
+
+            <button onclick="toggleModal(true)" class="mt-auto pt-8 flex items-center gap-2 mx-auto text-xs font-bold text-slate-400 hover:text-blue-600 transition uppercase tracking-widest">
+                <i data-lucide="settings-2" class="w-4 h-4"></i> Configurar Firebase
+            </button>
+        </div>
+
+        <div class="card">
+            <h2 class="text-xl font-black text-slate-700 uppercase italic mb-6 border-b pb-2">MONITOR EMG</h2>
+            <div class="flex flex-col items-center">
+                <div id="banner" class="status-banner bg-red-500">ESTADO: REPOSO (CERRADA)</div>
+                <div class="mano-icon" id="mano">
+                    <i class="fa-solid fa-hand-fist text-slate-300"></i>
+                </div>
+                <div class="bg-slate-50 w-full p-8 rounded-2xl border border-slate-100 shadow-inner text-center">
+                    <div class="valor-num" id="valor">0</div>
+                    <p class="text-xs font-black text-slate-400 mt-4 uppercase tracking-tighter">Lectura Filtrada (emgLP)</p>
+                    <input type="range" id="slider" min="0" max="100" value="0" class="w-full mt-8 h-2 bg-slate-200 rounded-lg appearance-none pointer-events-none">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm hidden">
+        <div class="bg-slate-900 p-8 rounded-3xl w-80 shadow-2xl border border-slate-700">
+            <h2 class="text-white font-bold mb-4 flex items-center gap-2">
+                <i data-lucide="database" class="w-5 h-5 text-blue-400"></i> Conexión Firebase
+            </h2>
+            <input type="password" id="apiKey" placeholder="API KEY" class="w-full bg-slate-800 p-3 text-white rounded-xl mb-3 text-sm border border-slate-700">
+            <input type="text" id="dbUrl" placeholder="https://ejemplo.firebaseio.com/" class="w-full bg-slate-800 p-3 text-white rounded-xl mb-5 text-sm border border-slate-700">
+            <button onclick="saveConfig()" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl transition">Conectar Sistema</button>
+            <button onclick="toggleModal(false)" class="w-full mt-2 text-slate-500 text-xs py-2">Cancelar</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        // Función para guardar configuración
+        window.saveConfig = function() {
+            const config = {
+                apiKey: document.getElementById('apiKey').value,
+                databaseURL: document.getElementById('dbUrl').value
+            };
+            if(config.apiKey && config.databaseURL) {
+                localStorage.setItem('fb_conf', JSON.stringify(config));
+                location.reload();
+            }
+        };
+
+        // Cargar configuración y conectar
+        const saved = localStorage.getItem('fb_conf');
+        if (saved) {
+            const conf = JSON.parse(saved);
+            try {
+                const app = initializeApp(conf);
+                const db = getDatabase(app);
+                setDBUI(true);
+
+                // Escuchar valor del sensor
+                onValue(ref(db, '/mano/valor'), (snapshot) => {
+                    const val = snapshot.val() || 0;
+                    document.getElementById('valor').innerText = val.toFixed(1);
+                    document.getElementById('slider').value = val;
+                });
+
+                // Escuchar estado de la mano
+                onValue(ref(db, '/mano/estado'), (snapshot) => {
+                    const activa = snapshot.val();
+                    const mano = document.getElementById('mano');
+                    const banner = document.getElementById('banner');
+                    
+                    if (activa) {
+                        mano.innerHTML = '<i class="fa-solid fa-hand text-green-500 transition-all duration-300 scale-110"></i>';
+                        banner.innerText = "ESTADO: ABIERTA";
+                        banner.className = "status-banner bg-green-500 shadow-lg shadow-green-200";
+                    } else {
+                        mano.innerHTML = '<i class="fa-solid fa-hand-fist text-slate-300 transition-all duration-300 scale-100"></i>';
+                        banner.innerText = "ESTADO: REPOSO (CERRADA)";
+                        banner.className = "status-banner bg-red-500 shadow-lg shadow-red-200";
+                    }
+                });
+            } catch (e) {
+                console.error("Error en Firebase:", e);
+                setDBUI(false);
+            }
+        }
+
+        function setDBUI(on) {
+            const p = document.getElementById('db-indicator');
+            p.className = on ? "db-status online mb-4" : "db-status offline mb-4";
+            document.getElementById('db-text').innerText = on ? "Base de Datos: Conectada" : "Base de Datos: Error";
+            document.getElementById('ping').className = on ? "animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 bg-green-500" : "bg-red-500";
+            document.getElementById('dot').className = on ? "relative inline-flex rounded-full h-2 w-2 bg-green-600" : "bg-red-600";
+        }
+    </script>
+
+    <script>
+        lucide.createIcons();
+        function tick() {
+            const ahora = new Date();
+            document.getElementById('fecha').innerText = ahora.toLocaleDateString();
+            document.getElementById('hora').innerText = ahora.toLocaleTimeString();
+        }
+        setInterval(tick, 1000); tick();
+        function toggleModal(s) { document.getElementById('modal').classList.toggle('hidden', !s); }
+    </script>
+</body>
+</html>
